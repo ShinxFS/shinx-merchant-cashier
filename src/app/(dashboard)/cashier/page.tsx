@@ -338,6 +338,7 @@ export default function CashierPage() {
 
     let isSubscribed = false
     let hasInitialSync = false
+    let hasLoggedRealtimeIssue = false
     let isSyncing = false
     let syncRequested = false
     let pendingChanges: OrderChange[] = []
@@ -483,11 +484,13 @@ export default function CashierPage() {
       .subscribe(status => {
         if (status === 'SUBSCRIBED') {
           isSubscribed = true
+          hasLoggedRealtimeIssue = false
           void syncTableOrders()
         } else {
           isSubscribed = false
-          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-            console.error('Koneksi Realtime pesanan meja bermasalah:', status)
+          if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !hasLoggedRealtimeIssue) {
+            console.warn('Koneksi Realtime pesanan meja terputus sementara:', status)
+            hasLoggedRealtimeIssue = true
           }
         }
       })
