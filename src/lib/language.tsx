@@ -274,6 +274,7 @@ const translations: Array<[string, string]> = [
   ['Diputar saat pesanan sudah siap di meja pelanggan', 'Plays when an order is ready for the customer'],
   ['QR Meja Pelanggan', 'Customer Table QR Codes'],
   ['Menyiapkan QR meja...', 'Preparing table QR codes...'],
+  ['Unduh QR', 'Download QR'],
   ['Kategori Produk', 'Product Categories'],
   ['Belum ada kategori', 'No categories yet'],
   ['Kelola Karyawan', 'Manage Staff'],

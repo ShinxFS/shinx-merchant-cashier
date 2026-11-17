@@ -1017,6 +1017,14 @@ export default function SettingsPage() {
                     className="w-24 h-24 rounded-lg bg-white border border-gray-200"
                   />
                   <span className="text-xs font-medium text-gray-700">{<LocalizedText text={"Meja "} />}{tableNumber}</span>
+                  <a
+                    href={tableQrLinks[tableNumber]}
+                    download={`qr-meja-${tableNumber}.png`}
+                    className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-100"
+                  >
+                    <Download size={14} />
+                    <LocalizedText text="Unduh QR" />
+                  </a>
                 </div>
               ))}
             </div>
