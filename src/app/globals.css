@@ -55,10 +55,41 @@ body {
   }
 }
 
+@keyframes cashier-cart-bubble-in {
+  from {
+    clip-path: circle(0 at calc(100% - 2.5rem) calc(100% - 2.25rem));
+  }
+  to {
+    clip-path: circle(150vmax at calc(100% - 2.5rem) calc(100% - 2.25rem));
+  }
+}
+
+@keyframes cashier-cart-bubble-out {
+  from {
+    clip-path: circle(150vmax at calc(100% - 2.5rem) calc(100% - 2.25rem));
+  }
+  to {
+    clip-path: circle(0 at calc(100% - 2.5rem) calc(100% - 2.25rem));
+  }
+}
+
+.cashier-cart-bubble-in {
+  animation: cashier-cart-bubble-in 400ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.cashier-cart-bubble-out {
+  animation: cashier-cart-bubble-out 400ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(root),
   ::view-transition-new(root) {
     animation: none;
+  }
+
+  .cashier-cart-bubble-in,
+  .cashier-cart-bubble-out {
+    animation-duration: 1ms;
   }
 }
 

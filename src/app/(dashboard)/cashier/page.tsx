@@ -107,6 +107,8 @@ export default function CashierPage() {
   const [successMsg, setSuccessMsg] = useState('')
   const [receiptData, setReceiptData] = useState<ReceiptData | null>(null)
   const [cartVisible, setCartVisible] = useState(true)
+  const [mobileCartOpen, setMobileCartOpen] = useState(false)
+  const [mobileCartClosing, setMobileCartClosing] = useState(false)
   const [effectiveUserId, setEffectiveUserId] = useState<string>('')
   const [qrisImageUrl, setQrisImageUrl] = useState<string | null>(null)
   const [paymentAccounts, setPaymentAccounts] = useState<PaymentAccount[]>([])
@@ -1179,7 +1181,10 @@ export default function CashierPage() {
           playClickSound()
           setCartVisible(v => !v)
         }}
-        className="absolute top-1/2 -translate-y-1/2 z-10 bg-white border border-gray-200 rounded-l-xl px-1.5 py-3 shadow-md hover:bg-gray-50 transition-colors"
+        aria-label={translateText(cartVisible ? 'Tutup keranjang' : 'Buka keranjang', localizedLanguage)}
+        className={`absolute top-1/2 -translate-y-1/2 z-10 hidden rounded-l-xl border border-gray-200 bg-white px-1.5 py-3 transition-colors hover:bg-gray-50 lg:block ${
+          cartVisible ? 'border-r-0 shadow-none' : 'shadow-md'
+        }`}
         style={{ right: cartVisible ? '320px' : '0px' }}
       >
         {cartVisible ? (
@@ -1196,9 +1201,41 @@ export default function CashierPage() {
         )}
       </button>
 
+      <button
+        type="button"
+        onClick={() => {
+          playClickSound()
+          setMobileCartClosing(false)
+          setMobileCartOpen(true)
+        }}
+        aria-label={translateText('Buka keranjang', localizedLanguage)}
+        className="fixed bottom-4 right-4 z-20 flex items-center gap-2 rounded-full bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-lg lg:hidden"
+      >
+        <ShoppingCart size={18} />
+        <span>{translateText('Keranjang', localizedLanguage)}</span>
+        {totalItems > 0 && (
+          <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1 text-xs font-bold text-indigo-600">
+            {totalItems}
+          </span>
+        )}
+      </button>
+
       {/* Kanan: Cart */}
-      {cartVisible && (
-        <div className="w-[18rem] sm:w-72 lg:w-80 xl:w-[20rem] flex-shrink-0 bg-white border-1 border-gray-200 flex flex-col overflow-hidden">
+      {(cartVisible || mobileCartOpen) && (
+        <div
+          className={`${mobileCartOpen
+            ? `fixed inset-x-0 top-12 bottom-0 z-30 flex w-full lg:relative lg:inset-auto lg:z-auto lg:w-80 xl:w-[20rem] ${
+              mobileCartClosing ? 'cashier-cart-bubble-out' : 'cashier-cart-bubble-in'
+            }`
+            : 'hidden lg:flex lg:w-80 xl:w-[20rem]'
+          } flex-shrink-0 flex-col overflow-hidden border-1 border-gray-200 bg-white`}
+          onAnimationEnd={event => {
+            if (mobileCartClosing && event.target === event.currentTarget) {
+              setMobileCartOpen(false)
+              setMobileCartClosing(false)
+            }
+          }}
+        >
           <div className="px-4 py-4 border-b border-gray-100 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <ShoppingCart size={20} className="text-indigo-600" />
@@ -1214,13 +1251,23 @@ export default function CashierPage() {
                 <span className="text-[11px] text-indigo-600 font-medium mt-1">{activeLabel}</span>
               </div>
             </div>
-            {cart.length > 0 && (
+            <div className="flex items-center gap-3">
+              {cart.length > 0 && (
+                <button
+                  onClick={clearCart}
+                  className="text-xs text-red-400 hover:text-red-600 flex items-center gap-1"
+                >
+                  <Trash2 size={13} /> {<LocalizedText text={" Hapus Semua\r\n              "} />}</button>
+              )}
               <button
-                onClick={clearCart}
-                className="text-xs text-red-400 hover:text-red-600 flex items-center gap-1"
+                type="button"
+                onClick={() => setMobileCartClosing(true)}
+                aria-label={translateText('Tutup keranjang', localizedLanguage)}
+                className="rounded-lg p-1 text-gray-500 hover:bg-gray-100 lg:hidden"
               >
-                <Trash2 size={13} /> {<LocalizedText text={" Hapus Semua\r\n              "} />}</button>
-            )}
+                <X size={18} />
+              </button>
+            </div>
           </div>
 
           {/* Selector Meja */}
