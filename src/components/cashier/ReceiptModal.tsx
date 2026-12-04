@@ -5,14 +5,27 @@ import { LocalizedText, translateText, useLanguage } from '@/lib/language'
 import { useRef, useState } from 'react'
 import { toPng } from 'html-to-image'
 import { useCurrency } from '@/lib/currency'
-import { X, Printer, Share2 } from 'lucide-react'
+import { X, Printer, Share2, ChevronDown } from 'lucide-react'
 
 interface ReceiptItem {
   product_name: string
+  category_name?: string | null
   quantity: number
   unit_price: number
   subtotal: number
   note?: string | null
+}
+
+const getLabelCount = (quantity: number) => Math.max(1, Math.ceil(quantity))
+
+const getLabelProductName = (item: ReceiptItem) => {
+  const category = item.category_name?.trim()
+  if (!category) return item.product_name
+
+  const categoryPrefix = `${category}:`
+  return item.product_name.trimStart().toLowerCase().startsWith(categoryPrefix.toLowerCase())
+    ? item.product_name
+    : `${category}: ${item.product_name}`
 }
 
 export interface ReceiptData {
@@ -50,8 +63,13 @@ export default function ReceiptModal({
   const localizedLanguage = useLanguage().language
   const { formatCurrency } = useCurrency()
   const previewRef = useRef<HTMLDivElement>(null)
+  const labelPreviewRefs = useRef<Array<HTMLDivElement | null>>([])
   const [sharing, setSharing] = useState(false)
   const [printing, setPrinting] = useState(false)
+  const [printingLabelIndex, setPrintingLabelIndex] = useState<number | null>(null)
+  const [labelPrintError, setLabelPrintError] = useState('')
+  const [showItemLabels, setShowItemLabels] = useState(false)
+  const [openLabelPreviewIndex, setOpenLabelPreviewIndex] = useState<number | null>(null)
 
   const formatDate = (str: string) =>
     new Date(str).toLocaleDateString(localizedLanguage === 'en' ? 'en-US' : 'id-ID', {
@@ -67,6 +85,16 @@ export default function ReceiptModal({
     qris: 'QRIS',
     mixed: translateText('Split', localizedLanguage),
   }
+  const labelDestination = data.table_number != null
+    ? `${translateText('Meja', localizedLanguage)} ${data.table_number}`
+    : data.table_label?.trim() || translateText('Bawa Pulang', localizedLanguage)
+  const labelTime = new Date(data.created_at).toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Jakarta',
+  })
+  const totalLabelCount = data.items.reduce((total, item) => total + getLabelCount(item.quantity), 0)
 
   // Ambil "foto" dari tampilan preview struk supaya hasil cetak & gambar identik dgn yg di layar
   const captureImage = async () => {
@@ -123,6 +151,123 @@ export default function ReceiptModal({
       console.error(err)
     } finally {
       setPrinting(false)
+    }
+  }
+
+  const handlePrintLabel = async (item: ReceiptItem, itemIndex: number) => {
+    if (printing || printingLabelIndex !== null) return
+
+    setLabelPrintError('')
+    setPrintingLabelIndex(itemIndex)
+
+    let iframe: HTMLIFrameElement | null = null
+    try {
+      const preview = labelPreviewRefs.current[itemIndex]
+      if (!preview) throw new Error('Label preview is not available')
+      const labelCount = getLabelCount(item.quantity)
+      const firstLabelNumber = data.items
+        .slice(0, itemIndex)
+        .reduce((total, previousItem) => total + getLabelCount(previousItem.quantity), 0) + 1
+      const captureHost = document.createElement('div')
+      captureHost.style.position = 'fixed'
+      captureHost.style.left = '-10000px'
+      captureHost.style.top = '0'
+      document.body.appendChild(captureHost)
+
+      let imageUrls: string[]
+      try {
+        imageUrls = []
+        for (let copy = 0; copy < labelCount; copy += 1) {
+          const label = preview.cloneNode(true) as HTMLDivElement
+          const orderNumber = label.querySelector<HTMLElement>('[data-label-order]')
+          if (!orderNumber) throw new Error('Label order number is not available')
+          orderNumber.textContent = `${firstLabelNumber + copy}/${totalLabelCount}`
+          captureHost.appendChild(label)
+          try {
+            imageUrls.push(await toPng(label, { backgroundColor: '#ffffff', pixelRatio: 3 }))
+          } finally {
+            label.remove()
+          }
+        }
+      } finally {
+        captureHost.remove()
+      }
+
+      const printFrame = document.createElement('iframe')
+      iframe = printFrame
+      printFrame.style.position = 'fixed'
+      printFrame.style.right = '0'
+      printFrame.style.bottom = '0'
+      printFrame.style.width = '0'
+      printFrame.style.height = '0'
+      printFrame.style.border = '0'
+      document.body.appendChild(printFrame)
+
+      const doc = printFrame.contentDocument
+      const win = printFrame.contentWindow
+      if (!doc || !win) throw new Error('Unable to access print frame')
+
+      doc.open()
+      doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+        @page { size: 40mm 30mm; margin: 0; }
+        html, body { width: 40mm; height: 30mm; margin: 0; padding: 0; }
+        img {
+          display: block;
+          box-sizing: border-box;
+          width: 40mm;
+          height: 30mm;
+          page-break-after: always;
+          break-after: page;
+        }
+        img:last-child { page-break-after: auto; break-after: auto; }
+      </style></head><body></body></html>`)
+      doc.close()
+
+      for (const imageUrl of imageUrls) {
+        const image = doc.createElement('img')
+        image.src = imageUrl
+        doc.body.appendChild(image)
+      }
+
+      let cleaned = false
+      const cleanup = () => {
+        if (cleaned) return
+        cleaned = true
+        printFrame.remove()
+        setPrintingLabelIndex(null)
+      }
+
+      win.addEventListener('afterprint', cleanup, { once: true })
+      window.setTimeout(cleanup, 30000)
+      const images = Array.from(doc.querySelectorAll('img'))
+      let fired = false
+      const triggerPrint = () => {
+        if (fired) return
+        fired = true
+        try {
+          win.focus()
+          win.print()
+        } catch (error) {
+          console.error('Gagal mencetak label item:', error)
+          setLabelPrintError(translateText('Gagal menyiapkan label untuk dicetak.', localizedLanguage))
+          cleanup()
+        }
+      }
+      if (images.every((image) => image.complete)) {
+        window.setTimeout(triggerPrint, 200)
+      } else {
+        images.forEach((image) => {
+          image.onload = () => {
+            if (images.every((loadedImage) => loadedImage.complete)) triggerPrint()
+          }
+        })
+        window.setTimeout(triggerPrint, 1500)
+      }
+    } catch (error) {
+      console.error('Gagal menyiapkan label item:', error)
+      iframe?.remove()
+      setPrintingLabelIndex(null)
+      setLabelPrintError(translateText('Gagal menyiapkan label untuk dicetak.', localizedLanguage))
     }
   }
 
@@ -273,6 +418,116 @@ export default function ReceiptModal({
               <p className="text-center text-gray-400 pt-2">{<LocalizedText text={"— Terima kasih! —"} />}</p>
             </div>
 
+            <div className="mt-4 border-t border-gray-100 pt-4">
+              <button
+                type="button"
+                onClick={() => setShowItemLabels((visible) => !visible)}
+                aria-expanded={showItemLabels}
+                aria-controls="receipt-item-labels"
+                className="flex w-full items-center justify-between text-sm font-semibold text-gray-800"
+              >
+                <span>
+                  <LocalizedText text="Label Item" /> <span className="font-normal text-gray-400">(40 × 30 mm)</span>
+                </span>
+                <ChevronDown
+                  size={16}
+                  className={`shrink-0 text-gray-500 transition-transform ${showItemLabels ? 'rotate-180' : ''}`}
+                />
+              </button>
+              {showItemLabels && (
+                <div id="receipt-item-labels" className="mt-2">
+                  <div className="space-y-2">
+                    {data.items.map((item, index) => {
+                      const labelNumber = data.items
+                        .slice(0, index)
+                        .reduce((total, previousItem) => total + getLabelCount(previousItem.quantity), 0) + 1
+                      return (
+                        <div key={`label-${index}`} className="rounded-lg bg-gray-50 px-3 py-2">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-gray-800">{item.product_name}</p>
+                            <p className="text-xs text-gray-500">{item.quantity}{<LocalizedText text={"x "} />}</p>
+                          </div>
+                          <button
+                            onClick={() => handlePrintLabel(item, index)}
+                            disabled={printing || printingLabelIndex !== null}
+                            className="shrink-0 flex items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-2.5 py-2 text-xs font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
+                          >
+                            <Printer size={14} />
+                            {printingLabelIndex === index
+                              ? <LocalizedText text="Menyiapkan..." />
+                              : <LocalizedText text="Cetak Label" />}
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setOpenLabelPreviewIndex((current) => current === index ? null : index)}
+                          aria-expanded={openLabelPreviewIndex === index}
+                          aria-controls={`label-preview-${index}`}
+                          className="mt-2 flex w-full items-center justify-between text-xs text-gray-600"
+                        >
+                          <LocalizedText text="Pratinjau" />
+                          <ChevronDown
+                            size={14}
+                            className={`transition-transform ${openLabelPreviewIndex === index ? 'rotate-180' : ''}`}
+                          />
+                        </button>
+                        <div
+                          id={`label-preview-${index}`}
+                          className="mt-2 flex justify-center rounded-md border border-dashed border-gray-300 bg-white p-2"
+                          aria-hidden={openLabelPreviewIndex !== index}
+                          style={openLabelPreviewIndex === index ? undefined : { position: 'fixed', left: '-10000px', top: 0 }}
+                        >
+                          <div
+                            ref={(element) => { labelPreviewRefs.current[index] = element }}
+                            style={{
+                              boxSizing: 'border-box',
+                              width: '40mm',
+                              height: '30mm',
+                              padding: '2mm',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              justifyContent: 'center',
+                              alignItems: 'stretch',
+                              overflow: 'hidden',
+                              fontFamily: 'Arial, sans-serif',
+                              color: '#000',
+                            }}
+                          >
+                            <div style={{ width: '100%', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', fontSize: '6pt', lineHeight: 1, textAlign: 'left' }}>
+                              No. {data.invoice_number}
+                            </div>
+                            <div style={{ display: 'flex', width: '100%', alignItems: 'center', gap: '1mm', marginTop: '1mm', marginBottom: '1mm', overflow: 'hidden', whiteSpace: 'nowrap', fontSize: '8pt', lineHeight: 1.1 }}>
+                              <span>{labelTime}</span>
+                              <span>|</span>
+                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{labelDestination}</span>
+                            </div>
+                            <div style={{ display: 'flex', flex: 1, flexDirection: 'column', justifyContent: 'center', width: '100%', minHeight: 0, overflow: 'hidden', textAlign: 'left' }}>
+                              <span style={{ display: 'block', width: '100%', overflow: 'hidden', overflowWrap: 'anywhere', fontSize: '10pt', fontWeight: 600, lineHeight: 1.05 }}>
+                                {getLabelProductName(item)}
+                              </span>
+                              {item.note?.trim() && (
+                                <span style={{ width: '100%', maxHeight: '2.2em', marginTop: '1mm', overflow: 'hidden', overflowWrap: 'anywhere', fontSize: '8pt', lineHeight: 1.1 }}>
+                                  {item.note.trim()}
+                                </span>
+                              )}
+                            </div>
+                            <div data-label-order="" style={{ width: '100%', marginTop: '1mm', fontSize: '9pt', fontWeight: 700, textAlign: 'left' }}>
+                              {labelNumber}/{totalLabelCount}
+                            </div>
+                          </div>
+                        </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                  {labelPrintError && (
+                    <p role="alert" className="mt-2 text-xs text-red-600">{labelPrintError}</p>
+                  )}
+                </div>
+              )}
+            </div>
+
             {/* Tombol */}
             <div className="mt-4 space-y-2">
               <div className="grid grid-cols-2 gap-3">
@@ -286,7 +541,7 @@ export default function ReceiptModal({
                 </button>
                 <button
                   onClick={handlePrint}
-                  disabled={printing}
+                  disabled={printing || printingLabelIndex !== null}
                   className="py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 flex items-center justify-center gap-2"
                 >
                   <Printer size={15} />

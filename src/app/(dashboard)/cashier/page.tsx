@@ -999,13 +999,17 @@ export default function CashierPage() {
     setReceiptData({
       invoice_number: invoice,
       created_at: new Date().toISOString(),
-      items: cart.map(i => ({
-        product_name: i.name,
-        quantity: i.quantity,
-        unit_price: i.price,
-        subtotal: i.price * i.quantity,
-        note: i.note?.trim() || null,
-      })),
+      items: cart.map(i => {
+        const product = products.find(p => p.id === i.id)
+        return {
+          product_name: i.name,
+          category_name: product?.category?.name ?? product?.category2?.name ?? null,
+          quantity: i.quantity,
+          unit_price: i.price,
+          subtotal: i.price * i.quantity,
+          note: i.note?.trim() || null,
+        }
+      }),
       subtotal,
       discount,
       tax,

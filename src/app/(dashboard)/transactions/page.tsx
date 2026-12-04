@@ -15,6 +15,9 @@ const PAGE_SIZE = 20
 interface TransactionItem {
   id: string
   product_name: string
+  product?: {
+    category?: { name: string } | null
+  } | null
   quantity: number
   unit_price: number
   cost_price: number
@@ -193,7 +196,7 @@ export default function TransactionsPage() {
       const monthEnd = new Date(Number(selectedYear), Number(selectedMonth), 1)
       let query = supabase
         .from('transactions')
-        .select('*, transaction_items(*)', { count: 'exact' })
+        .select('*, transaction_items(*, product:products(category:categories!category_id(name)))', { count: 'exact' })
         .gte('created_at', monthStart.toISOString())
         .lt('created_at', monthEnd.toISOString())
         .order('created_at', { ascending: false })
@@ -308,6 +311,7 @@ export default function TransactionsPage() {
       created_at: transaction.created_at,
       items: (transaction.transaction_items ?? []).map(item => ({
         product_name: item.product_name,
+        category_name: item.product?.category?.name ?? null,
         quantity: item.quantity,
         unit_price: item.unit_price,
         subtotal: item.subtotal,
