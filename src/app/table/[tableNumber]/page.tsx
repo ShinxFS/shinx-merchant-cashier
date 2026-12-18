@@ -6,6 +6,7 @@ import { CurrencyCode, formatCurrency as formatStoreCurrency, isCurrencyCode } f
 import { isLanguageCode, useLanguage, LocalizedText, translateText } from '@/lib/language'
 import { isSupabaseServerId, type SupabaseServerId } from '@/lib/supabase/config'
 import { Minus, Plus, ShoppingCart, CheckCircle2, AlertCircle, Wallet, X, ChevronLeft, ChevronRight } from 'lucide-react'
+import { getEffectiveStoreStatus } from '@/lib/store-status'
 
 interface Product {
   id: string
@@ -25,6 +26,10 @@ interface TableQrProfile {
   customer_tone: string | null
   currency_code: string | null
   language_code: string | null
+  store_is_open: boolean
+  store_auto_open_close: boolean
+  store_open_time: string
+  store_close_time: string
 }
 
 export default function TableOrderPage() {
@@ -62,6 +67,7 @@ export default function TableOrderPage() {
   const [latestOrderCreatedAt, setLatestOrderCreatedAt] = useState<string | null>(null)
   const [customerNote, setCustomerNote] = useState('')
   const [showPaymentSummary, setShowPaymentSummary] = useState(false)
+  const [storeOpen, setStoreOpen] = useState(true)
   const audioContextRef = useRef<AudioContext | null>(null)
   const lastStatusRef = useRef<'pending' | 'processing' | 'ready' | 'done' | null>(null)
   const lastOrderIdRef = useRef<string | null>(null)
@@ -202,6 +208,7 @@ export default function TableOrderPage() {
         if (profile.qris_image_url) setQrisImageUrl(profile.qris_image_url)
         if (profile.customer_sound_url) setCustomerSoundUrl(profile.customer_sound_url)
         setCustomerTone(profile.customer_tone ?? 'classic')
+        setStoreOpen(getEffectiveStoreStatus(profile))
         setProducts(result.products ?? [])
       } catch {
         setError(translateText('Gagal memuat menu meja. Periksa koneksi lalu coba lagi.', localizedLanguage))
@@ -436,6 +443,10 @@ export default function TableOrderPage() {
   }
 
   const submitOrder = async () => {
+    if (!storeOpen) {
+      setError(translateText('Toko sedang tutup. Pesanan QR meja belum dapat dikirim.', localizedLanguage))
+      return
+    }
     if (isOrderLocked) {
       setError(translateText("Order yang sedang aktif tidak bisa diubah. Tunggu proses selesai dulu.", localizedLanguage))
       return
@@ -556,6 +567,22 @@ export default function TableOrderPage() {
             <AlertCircle size={18} />
             {<LocalizedText text={"\r\n            QR meja tidak valid\r\n          "} />}</div>
           <p className="mt-2">{<LocalizedText text={"Silakan scan QR dari meja yang benar."} />}</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (!storeOpen) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
+        <div className="bg-white border border-red-200 rounded-2xl px-6 py-5 max-w-md text-sm text-red-700 shadow-sm">
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertCircle size={18} />
+            <LocalizedText text="Toko sedang tutup" />
+          </div>
+          <p className="mt-2">
+            <LocalizedText text="Pesanan lewat QR meja belum dapat diterima. Silakan kembali saat toko sudah buka." />
+          </p>
         </div>
       </div>
     )

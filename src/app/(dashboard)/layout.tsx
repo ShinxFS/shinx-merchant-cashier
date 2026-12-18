@@ -23,6 +23,11 @@ interface NotificationLog {
 
 const CHANGELOG_ENTRIES = [
   {
+    title: 'Status Buka/Tutup Toko',
+    description: 'Buka atau tutup toko dari dashboard dan atur jadwal buka-tutup otomatis.',
+    date: '2026-12-18',
+  },
+  {
     title: 'Impor & Ekspor',
     description: 'Ekspor backup data toko dan impor kembali ke akun owner baru.',
     date: '2026-11-05',

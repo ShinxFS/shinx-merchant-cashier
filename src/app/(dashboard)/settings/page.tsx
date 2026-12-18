@@ -95,6 +95,12 @@ export default function SettingsPage() {
   const [currencySaving, setCurrencySaving] = useState(false)
   const [currencyError, setCurrencyError] = useState('')
   const [currencySaved, setCurrencySaved] = useState(false)
+  const [storeAutoOpenClose, setStoreAutoOpenClose] = useState(false)
+  const [storeOpenTime, setStoreOpenTime] = useState('08:00')
+  const [storeCloseTime, setStoreCloseTime] = useState('22:00')
+  const [storeScheduleSaving, setStoreScheduleSaving] = useState(false)
+  const [storeScheduleError, setStoreScheduleError] = useState('')
+  const [storeScheduleSaved, setStoreScheduleSaved] = useState(false)
   const selectedCurrency = nextCurrency ?? currency
 
   useEffect(() => {
@@ -151,6 +157,18 @@ export default function SettingsPage() {
         setCustomerSoundUrl(prof.customer_sound_url ?? null)
         setCashierTone(normalizeTone(prof.cashier_tone))
         setCustomerTone(normalizeTone(prof.customer_tone))
+        const scheduleProfile = prof.role === 'staff' && prof.owner_id
+          ? (await supabase
+              .from('profiles')
+              .select('store_auto_open_close, store_open_time, store_close_time')
+              .eq('id', prof.owner_id)
+              .single()).data
+          : prof
+        if (scheduleProfile) {
+          setStoreAutoOpenClose(scheduleProfile.store_auto_open_close === true)
+          setStoreOpenTime(scheduleProfile.store_open_time?.slice(0, 5) ?? '08:00')
+          setStoreCloseTime(scheduleProfile.store_close_time?.slice(0, 5) ?? '22:00')
+        }
       }
       setCategories(cats ?? [])
       setPaymentAccounts(accounts ?? [])
@@ -186,6 +204,41 @@ export default function SettingsPage() {
     }
     void load()
   }, [supabase, localizedLanguage])
+
+  const handleStoreScheduleSave = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!isOwner || storeScheduleSaving) return
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(storeOpenTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(storeCloseTime)) {
+      setStoreScheduleError(translateText('Format waktu tidak valid.', localizedLanguage))
+      return
+    }
+
+    setStoreScheduleSaving(true)
+    setStoreScheduleError('')
+    setStoreScheduleSaved(false)
+    const { data: { user }, error: userError } = await supabase.auth.getUser()
+    if (userError || !user) {
+      setStoreScheduleError(translateText('Sesi pengguna tidak ditemukan.', localizedLanguage))
+      setStoreScheduleSaving(false)
+      return
+    }
+
+    const { error } = await supabase
+      .from('profiles')
+      .update({
+        store_auto_open_close: storeAutoOpenClose,
+        store_open_time: storeOpenTime,
+        store_close_time: storeCloseTime,
+      })
+      .eq('id', user.id)
+
+    if (error) {
+      setStoreScheduleError(`${translateText('Gagal menyimpan jadwal toko:', localizedLanguage)} ${error.message}`)
+    } else {
+      setStoreScheduleSaved(true)
+    }
+    setStoreScheduleSaving(false)
+  }
 
   const handleCurrencyChange = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -618,6 +671,81 @@ export default function SettingsPage() {
             {loading ? <LocalizedText text={"Menyimpan..."} /> : <LocalizedText text={"Simpan Perubahan"} />}
           </button>
         </form>
+      </div>
+
+      {/* Jadwal Toko */}
+      <div className="bg-white rounded-xl border border-gray-200 p-6">
+        <h2 className="font-semibold text-gray-800 mb-1">{<LocalizedText text="Jadwal Buka & Tutup" />}</h2>
+        <p className="text-sm text-gray-500 mb-4">
+          {<LocalizedText text="Saat aktif, status toko berubah otomatis berdasarkan waktu yang ditentukan." />}
+        </p>
+        {storeScheduleSaved && (
+          <p className="mb-4 rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 text-sm text-green-700">
+            <LocalizedText text="Jadwal toko berhasil disimpan." />
+          </p>
+        )}
+        {storeScheduleError && (
+          <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
+            <LocalizedText text={storeScheduleError} />
+          </p>
+        )}
+        {!isOwner ? (
+          <p className="text-sm text-gray-500">{<LocalizedText text="Hanya pemilik toko yang dapat mengatur jadwal." />}</p>
+        ) : (
+          <form onSubmit={handleStoreScheduleSave} className="space-y-4">
+            <label className="flex items-center justify-between gap-4 rounded-xl border border-gray-300 bg-white p-4">
+              <span>
+                <span className="block text-sm font-medium text-gray-800"><LocalizedText text="Buka/tutup otomatis" /></span>
+                <span className="block text-xs text-gray-500 mt-0.5"><LocalizedText text="Aktifkan jadwal operasional toko." /></span>
+              </span>
+              <input
+                type="checkbox"
+                checked={storeAutoOpenClose}
+                onChange={e => {
+                  setStoreAutoOpenClose(e.target.checked)
+                  setStoreScheduleSaved(false)
+                }}
+                className="h-5 w-5 accent-indigo-600"
+              />
+            </label>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="store-open-time" className="mb-1 block text-sm font-medium text-gray-700">
+                  <LocalizedText text="Jam buka" />
+                </label>
+                <input
+                  id="store-open-time"
+                  type="time"
+                  value={storeOpenTime}
+                  onChange={e => setStoreOpenTime(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="store-close-time" className="mb-1 block text-sm font-medium text-gray-700">
+                  <LocalizedText text="Jam tutup" />
+                </label>
+                <input
+                  id="store-close-time"
+                  type="time"
+                  value={storeCloseTime}
+                  onChange={e => setStoreCloseTime(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+            </div>
+            <button
+              type="submit"
+              disabled={storeScheduleSaving}
+              className="flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-50"
+            >
+              <Save size={15} />
+              {storeScheduleSaving
+                ? <LocalizedText text="Menyimpan..." />
+                : <LocalizedText text="Simpan Jadwal" />}
+            </button>
+          </form>
+        )}
       </div>
 
       {/* Mata Uang Toko */}

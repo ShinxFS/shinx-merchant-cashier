@@ -59,7 +59,6 @@ export default function ReportsPage() {
 
   const supabase = createClient()
   const { formatCurrency, currency } = useCurrency()
-  const monthInputRef = useRef<HTMLInputElement>(null)
   const [weeklyData, setWeeklyData] = useState<ReportDataPoint[]>([])
   const [monthly15Data, setMonthly15Data] = useState<ReportDataPoint[]>([])
   const [monthly30Data, setMonthly30Data] = useState<ReportDataPoint[]>([])
@@ -73,6 +72,21 @@ export default function ReportsPage() {
   const [monthError, setMonthError] = useState('')
   const [topProductsError, setTopProductsError] = useState('')
   const [exportError, setExportError] = useState('')
+  const [monthMenuOpen, setMonthMenuOpen] = useState(false)
+  const [monthMenuYear, setMonthMenuYear] = useState(() => new Date().getFullYear())
+  const monthMenuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!monthMenuOpen) return
+
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (event.target instanceof Node && !monthMenuRef.current?.contains(event.target)) {
+        setMonthMenuOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    return () => document.removeEventListener('pointerdown', closeOnOutsideClick)
+  }, [monthMenuOpen])
 
   useEffect(() => {
     let cancelled = false
@@ -384,36 +398,86 @@ export default function ReportsPage() {
 
       {/* Toggle */}
       <div className="flex gap-2 flex-wrap">
-        <button
-          type="button"
-          onClick={() => {
-            setView('customMonth')
-            const input = monthInputRef.current
-            if (!input) return
-            if (typeof input.showPicker === 'function') input.showPicker()
-            else input.click()
-          }}
-          className={`flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-medium transition-colors ${
-            view === 'customMonth'
-              ? 'border-indigo-600 bg-indigo-600 text-white'
-              : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
-          }`}
-        >
-          <CalendarDays size={16} />
-          {<LocalizedText text={"\r\n          Pilih Bulan: "} />}{selectedMonthLabel}
-        </button>
-        <input
-          ref={monthInputRef}
-          type="month"
-          aria-label={translateText("Pilih bulan laporan", localizedLanguage)}
-          value={selectedMonth}
-          max={toMonthKey(new Date())}
-          onChange={event => {
-            setSelectedMonth(event.target.value)
-            setView('customMonth')
-          }}
-          className="sr-only"
-        />
+        <div ref={monthMenuRef} className="relative">
+          <button
+            type="button"
+            aria-label={translateText('Pilih bulan laporan', localizedLanguage)}
+            aria-expanded={monthMenuOpen}
+            onClick={() => {
+              const [year] = selectedMonth.split('-').map(Number)
+              setMonthMenuYear(year)
+              setMonthMenuOpen(open => !open)
+            }}
+            className={`flex h-[38px] items-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors ${
+              view === 'customMonth'
+                ? 'border-indigo-600 bg-indigo-600 text-white'
+                : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+            }`}
+          >
+            <CalendarDays size={16} />
+            {translateText('Pilih Bulan:', localizedLanguage)} {selectedMonthLabel}
+          </button>
+          {monthMenuOpen && (
+            <div className="absolute left-0 top-[44px] z-50 w-[280px] rounded-xl border border-gray-200 bg-white p-3 shadow-lg">
+              <div className="mb-2 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setMonthMenuYear(year => year - 1)}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100"
+                  aria-label={translateText('Tahun sebelumnya', localizedLanguage)}
+                >
+                  ‹
+                </button>
+                <span className="text-sm font-semibold text-gray-800">{monthMenuYear}</span>
+                <button
+                  type="button"
+                  onClick={() => setMonthMenuYear(year => (
+                    year < new Date().getFullYear() ? year + 1 : year
+                  ))}
+                  disabled={monthMenuYear >= new Date().getFullYear()}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-30"
+                  aria-label={translateText('Tahun berikutnya', localizedLanguage)}
+                >
+                  ›
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {Array.from({ length: 12 }, (_, monthIndex) => {
+                  const monthValue = `${monthMenuYear}-${String(monthIndex + 1).padStart(2, '0')}`
+                  const monthDate = new Date(monthMenuYear, monthIndex, 1)
+                  const monthLabel = monthDate.toLocaleDateString(
+                    localizedLanguage === 'en' ? 'en-US' : 'id-ID',
+                    { month: 'short' },
+                  )
+                  const now = new Date()
+                  const disabled = monthDate > new Date(now.getFullYear(), now.getMonth(), 1)
+                  const active = monthValue === selectedMonth
+                  return (
+                    <button
+                      key={monthValue}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => {
+                        setSelectedMonth(monthValue)
+                        setView('customMonth')
+                        setMonthMenuOpen(false)
+                      }}
+                      className={`h-10 rounded-lg text-xs font-medium transition-colors ${
+                        disabled
+                          ? 'cursor-not-allowed text-gray-300'
+                          : active
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-gray-50 text-gray-700 hover:bg-indigo-50 hover:text-indigo-700'
+                      }`}
+                    >
+                      {monthLabel}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+        </div>
         {tabs.map(({ key, label }) => (
           <button
             key={key}

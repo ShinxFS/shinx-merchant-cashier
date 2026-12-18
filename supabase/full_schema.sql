@@ -27,6 +27,10 @@ create table if not exists public.profiles (
   customer_tone text not null default 'classic',
   cashier_compact_mode boolean not null default false,
   low_stock_threshold integer not null default 5 check (low_stock_threshold >= 1),
+  store_is_open boolean not null default true,
+  store_auto_open_close boolean not null default false,
+  store_open_time time not null default '08:00',
+  store_close_time time not null default '22:00',
   created_at timestamptz not null default now()
 );
 

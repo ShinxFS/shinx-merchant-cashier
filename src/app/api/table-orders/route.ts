@@ -6,6 +6,7 @@ import {
   resolveTableQrToken,
 } from '@/lib/table-qr/server'
 import { isSupabaseServerId } from '@/lib/supabase/config'
+import { getEffectiveStoreStatus } from '@/lib/store-status'
 
 const productIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -117,6 +118,19 @@ export async function POST(request: NextRequest) {
   }
   if (!userId) {
     return NextResponse.json({ error: 'This table QR code is invalid or has expired.' }, { status: 403 })
+  }
+
+  const { data: profile } = await serviceClient
+    .from('profiles')
+    .select('store_is_open, store_auto_open_close, store_open_time, store_close_time')
+    .eq('id', userId)
+    .single()
+
+  if (profile && !getEffectiveStoreStatus(profile)) {
+    return NextResponse.json(
+      { error: 'Toko sedang tutup. Silakan kembali saat toko sudah buka.' },
+      { status: 403 }
+    )
   }
 
   const { data: orderId, error } = await serviceClient.rpc('create_table_order_from_qr', {

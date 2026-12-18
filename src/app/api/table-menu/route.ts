@@ -5,6 +5,7 @@ import {
   resolveTableQrToken,
 } from '@/lib/table-qr/server'
 import { isSupabaseServerId } from '@/lib/supabase/config'
+import { getEffectiveStoreStatus } from '@/lib/store-status'
 
 export async function GET(request: NextRequest) {
   const requestedServerId = request.nextUrl.searchParams.get('server') ?? '0'
@@ -36,7 +37,7 @@ export async function GET(request: NextRequest) {
   const [{ data: profile, error: profileError }, { data: products, error: productsError }] = await Promise.all([
     serviceClient
       .from('profiles')
-      .select('business_name, qris_image_url, customer_sound_url, customer_tone, currency_code, language_code')
+      .select('business_name, qris_image_url, customer_sound_url, customer_tone, currency_code, language_code, store_is_open, store_auto_open_close, store_open_time, store_close_time')
       .eq('id', userId)
       .single(),
     serviceClient

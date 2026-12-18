@@ -22,6 +22,7 @@ import {
   EyeOff,
   ChevronDown,
 } from 'lucide-react'
+import { getEffectiveStoreStatus } from '@/lib/store-status'
 
 type CashflowPeriod = 'today' | '7days' | 'month'
 
@@ -92,6 +93,14 @@ export default function DashboardPage() {
   const [cashflow, setCashflow] = useState<CashflowStats>({ revenue: 0, expenses: 0, cogs: 0, netProfit: 0 })
   const [cashflowVisible, setCashflowVisible] = useState(false)
   const [cashflowHidePending, setCashflowHidePending] = useState(false)
+  const [storeIsOpen, setStoreIsOpen] = useState(true)
+  const [storeAutoOpenClose, setStoreAutoOpenClose] = useState(false)
+  const [storeOpenTime, setStoreOpenTime] = useState('08:00')
+  const [storeCloseTime, setStoreCloseTime] = useState('22:00')
+  const [storeRole, setStoreRole] = useState<'owner' | 'staff'>('owner')
+  const [storeSaving, setStoreSaving] = useState(false)
+  const [storeModeMenuOpen, setStoreModeMenuOpen] = useState(false)
+  const storeModeMenuRef = useRef<HTMLDivElement>(null)
   const cashflowControlsRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -230,7 +239,7 @@ export default function DashboardPage() {
           { count: productCount, error: productsError },
         ] = await Promise.all([
           supabase.from('profiles')
-            .select('business_name')
+            .select('business_name, role, owner_id, store_is_open, store_auto_open_close, store_open_time, store_close_time')
             .eq('id', user.id)
             .single(),
           fetchTransactions(),
@@ -296,6 +305,25 @@ export default function DashboardPage() {
 
         if (cancelled) return
         setBusinessName(profile.business_name)
+        setStoreRole(profile.role === 'staff' ? 'staff' : 'owner')
+        if (profile.role === 'staff' && profile.owner_id) {
+          const { data: ownerProfile } = await supabase
+            .from('profiles')
+            .select('store_is_open, store_auto_open_close, store_open_time, store_close_time')
+            .eq('id', profile.owner_id)
+            .single()
+          if (ownerProfile) {
+            setStoreIsOpen(getEffectiveStoreStatus(ownerProfile))
+            setStoreAutoOpenClose(ownerProfile.store_auto_open_close === true)
+            setStoreOpenTime(ownerProfile.store_open_time?.slice(0, 5) ?? '08:00')
+            setStoreCloseTime(ownerProfile.store_close_time?.slice(0, 5) ?? '22:00')
+          }
+        } else {
+          setStoreIsOpen(getEffectiveStoreStatus(profile))
+          setStoreAutoOpenClose(profile.store_auto_open_close === true)
+          setStoreOpenTime(profile.store_open_time?.slice(0, 5) ?? '08:00')
+          setStoreCloseTime(profile.store_close_time?.slice(0, 5) ?? '22:00')
+        }
         setStats({
           todayRevenue: todayTransactions.reduce((sum, transaction) => sum + transaction.total, 0),
           todayTransactions: todayTransactions.length,
@@ -319,8 +347,96 @@ export default function DashboardPage() {
     return () => { cancelled = true }
   }, [cashflowPeriod, localizedLanguage, supabase])
 
+  useEffect(() => {
+    if (!storeAutoOpenClose) return
+    const updateScheduledStatus = () => {
+      setStoreIsOpen(getEffectiveStoreStatus({
+        store_is_open: true,
+        store_auto_open_close: true,
+        store_open_time: storeOpenTime,
+        store_close_time: storeCloseTime,
+      }))
+    }
+    updateScheduledStatus()
+    const interval = window.setInterval(updateScheduledStatus, 30_000)
+    return () => window.clearInterval(interval)
+  }, [storeAutoOpenClose, storeOpenTime, storeCloseTime])
+
+  useEffect(() => {
+    if (!storeModeMenuOpen) return
+
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (event.target instanceof Node && !storeModeMenuRef.current?.contains(event.target)) {
+        setStoreModeMenuOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    return () => document.removeEventListener('pointerdown', closeOnOutsideClick)
+  }, [storeModeMenuOpen])
+
+  const handleStoreModeChange = async (mode: 'automatic' | 'manual') => {
+    if (storeRole !== 'owner' || storeSaving) return
+    setStoreSaving(true)
+    const { data: { user } } = await supabase.auth.getUser()
+    if (user) {
+      const nextAutomatic = mode === 'automatic'
+      const { error } = await supabase
+        .from('profiles')
+        .update({ store_auto_open_close: nextAutomatic })
+        .eq('id', user.id)
+      if (!error) {
+        setStoreAutoOpenClose(nextAutomatic)
+        if (nextAutomatic) {
+          setStoreIsOpen(getEffectiveStoreStatus({
+            store_is_open: storeIsOpen,
+            store_auto_open_close: true,
+            store_open_time: storeOpenTime,
+            store_close_time: storeCloseTime,
+          }))
+        }
+      } else {
+        setLoadError(error.message)
+      }
+    }
+    setStoreSaving(false)
+    setStoreModeMenuOpen(false)
+  }
+
+  const handleStoreToggle = async () => {
+    if (storeRole !== 'owner' || storeSaving) return
+    setStoreSaving(true)
+    const nextIsOpen = !storeIsOpen
+    const { data: { user } } = await supabase.auth.getUser()
+    if (user) {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          store_is_open: nextIsOpen,
+          store_auto_open_close: false,
+        })
+        .eq('id', user.id)
+      if (!error) {
+        setStoreIsOpen(nextIsOpen)
+        setStoreAutoOpenClose(false)
+      } else {
+        setLoadError(error.message)
+      }
+    }
+    setStoreSaving(false)
+  }
+
   const formatDate = (str: string) =>
     new Date(str).toLocaleDateString(localizedLanguage === 'en' ? 'en-US' : 'id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+  const formatStoreTime = (time: string) => {
+    const [hour, minute] = time.split(':').map(Number)
+    const date = new Date(2000, 0, 1, hour, minute)
+    return date.toLocaleTimeString(localizedLanguage === 'en' ? 'en-US' : 'id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: localizedLanguage === 'en',
+    })
+  }
 
   const statCards = [
     { label: 'Pendapatan Hari Ini', value: formatCurrency(stats.todayRevenue), icon: Banknote, color: 'text-green-600', bg: 'bg-green-50' },
@@ -355,19 +471,109 @@ export default function DashboardPage() {
   return (
     <div className="p-6 max-w-5xl mx-auto">
       {/* Header */}
-      <div className="mb-6 flex items-start justify-between gap-4">
+      <div className="mb-6 flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-start">
         <div>
           <h1 className="text-xl font-bold text-gray-900">{<LocalizedText text={"Dashboard"} />}</h1>
           <p className="text-gray-500 text-sm mt-0.5">
             {<LocalizedText text={"\r\n          Selamat datang kembali, "} />}<span className="font-medium text-gray-700">{businessName}</span>
           </p>
         </div>
-        <span
-          aria-label={translateText('Server aktif', localizedLanguage)}
-          className="dashboard-server-indicator mt-1 shrink-0 rounded-full bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700"
-        >
-          {translateText('Server Saat Ini:', localizedLanguage)} {activeServerId}
-        </span>
+        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+          {storeRole === 'owner' && (
+            <div ref={storeModeMenuRef} className="relative flex items-center gap-2">
+              <div className="hidden text-right md:block">
+                <div className="text-[10px] font-medium text-gray-400">
+                  {storeAutoOpenClose
+                    ? <LocalizedText text="Operasi Normal" />
+                    : <LocalizedText text="Manual" />}
+                </div>
+                {storeAutoOpenClose && (
+                  <div className="mt-0.5 whitespace-nowrap text-[10px] font-semibold text-gray-600">
+                    {formatStoreTime(storeOpenTime)}–{formatStoreTime(storeCloseTime)}
+                  </div>
+                )}
+              </div>
+              <div className={`flex h-[30px] items-center rounded-full border bg-white p-1 shadow-sm ${
+                storeIsOpen ? 'border-green-200' : 'border-red-200'
+              }`}>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={storeIsOpen}
+                  aria-label={translateText(storeIsOpen ? 'Tutup toko' : 'Buka toko', localizedLanguage)}
+                  onClick={() => {
+                    if (!storeAutoOpenClose) void handleStoreToggle()
+                  }}
+                  disabled={storeSaving || storeAutoOpenClose}
+                  className="flex h-7 items-center gap-2 rounded-full px-2.5 text-[11px] font-bold tracking-wide disabled:cursor-default"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`h-2.5 w-2.5 rounded-full shadow-sm ${
+                      storeIsOpen ? 'bg-green-500' : 'bg-red-500'
+                    }`}
+                  />
+                  <span className={storeIsOpen ? 'text-green-700' : 'text-red-700'}>
+                    {storeSaving
+                      ? '...'
+                      : storeIsOpen
+                        ? localizedLanguage === 'en' ? 'OPEN' : 'BUKA'
+                        : localizedLanguage === 'en' ? 'CLOSED' : 'TUTUP'}
+                  </span>
+                </button>
+                <div className="mx-0.5 h-5 w-px bg-gray-200" />
+                <button
+                  type="button"
+                  aria-label={translateText('Pilih mode operasional toko', localizedLanguage)}
+                  aria-expanded={storeModeMenuOpen}
+                  onClick={() => setStoreModeMenuOpen(open => !open)}
+                  disabled={storeSaving}
+                  className="flex h-7 w-7 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50"
+                >
+                  <ChevronDown
+                    size={14}
+                    className={`transition-transform duration-200 ${storeModeMenuOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+              </div>
+              {storeModeMenuOpen && (
+                <div className="absolute right-0 top-[44px] z-50 w-48 rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg">
+                  <button
+                    type="button"
+                    onClick={() => void handleStoreModeChange('automatic')}
+                    className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm ${
+                      storeAutoOpenClose ? 'bg-indigo-50 text-indigo-700' : 'text-gray-700 hover:bg-gray-50'
+                    }`}
+                  >
+                    <span>
+                      <span className="block font-medium"><LocalizedText text="Operasi Normal" /></span>
+                      <span className="mt-0.5 block text-[11px] text-gray-500">
+                        {formatStoreTime(storeOpenTime)}–{formatStoreTime(storeCloseTime)}
+                      </span>
+                    </span>
+                    {storeAutoOpenClose && <span className="h-2 w-2 rounded-full bg-indigo-500" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleStoreModeChange('manual')}
+                    className={`mt-1 flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm ${
+                      !storeAutoOpenClose ? 'bg-indigo-50 text-indigo-700' : 'text-gray-700 hover:bg-gray-50'
+                    }`}
+                  >
+                    <span className="font-medium"><LocalizedText text="Manual" /></span>
+                    {!storeAutoOpenClose && <span className="h-2 w-2 rounded-full bg-indigo-500" />}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+          <span
+            aria-label={translateText('Server aktif', localizedLanguage)}
+            className="dashboard-server-indicator h-[30px] rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold leading-[14px] text-indigo-700"
+          >
+            {translateText('Server Saat Ini:', localizedLanguage)} {activeServerId}
+          </span>
+        </div>
       </div>
       {loadError && (
         <p role="alert" className="mb-6 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">
