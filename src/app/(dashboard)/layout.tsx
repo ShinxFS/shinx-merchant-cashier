@@ -372,7 +372,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       <div className="px-3 py-4 border-t border-gray-100">
         {role === 'staff' && (
-          <div className="px-3 py-2 mb-2">
+          <div className="ml-[5px] py-2 mb-2">
             <span className="text-xs bg-orange-100 text-orange-600 px-2 py-1 rounded-full font-medium">
               {<LocalizedText text={"\r\n              👤 Staff Account\r\n            "} />}</span>
           </div>

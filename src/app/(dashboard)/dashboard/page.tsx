@@ -484,7 +484,7 @@ export default function DashboardPage() {
               <div className="hidden text-right md:block">
                 <div className="text-[10px] font-medium text-gray-400">
                   {storeAutoOpenClose
-                    ? <LocalizedText text="Operasi Normal" />
+                    ? <LocalizedText text="Operasional Toko:" />
                     : <LocalizedText text="Manual" />}
                 </div>
                 {storeAutoOpenClose && (
@@ -505,7 +505,7 @@ export default function DashboardPage() {
                     if (!storeAutoOpenClose) void handleStoreToggle()
                   }}
                   disabled={storeSaving || storeAutoOpenClose}
-                  className="flex h-7 items-center gap-2 rounded-full px-2.5 text-[11px] font-bold tracking-wide disabled:cursor-default"
+                  className="inline-flex h-7 items-center justify-center gap-1.5 rounded-full px-2 text-[11px] font-bold leading-none tracking-wide disabled:cursor-default"
                 >
                   <span
                     aria-hidden="true"
@@ -567,9 +567,41 @@ export default function DashboardPage() {
               )}
             </div>
           )}
+          {storeRole === 'staff' && (
+            <div className="flex items-center gap-2">
+              {storeAutoOpenClose && (
+                <div className="hidden text-right md:block">
+                  <div className="text-[10px] font-medium text-gray-400">
+                    <LocalizedText text="Operasional Toko:" />
+                  </div>
+                  <div className="mt-0.5 whitespace-nowrap text-[10px] font-semibold text-gray-600">
+                    {formatStoreTime(storeOpenTime)}–{formatStoreTime(storeCloseTime)}
+                  </div>
+                </div>
+              )}
+              <div
+                aria-label={storeIsOpen ? translateText('Toko buka', localizedLanguage) : translateText('Toko tutup', localizedLanguage)}
+                className={`flex h-[30px] min-w-[88px] cursor-default items-center justify-center gap-1.5 rounded-full border bg-white px-2.5 shadow-sm ${
+                  storeIsOpen ? 'border-green-200' : 'border-red-200'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-2.5 w-2.5 rounded-full shadow-sm ${
+                    storeIsOpen ? 'bg-green-500' : 'bg-red-500'
+                  }`}
+                />
+                <span className={`text-[11px] font-bold tracking-wide ${storeIsOpen ? 'text-green-700' : 'text-red-700'}`}>
+                  {storeIsOpen
+                    ? localizedLanguage === 'en' ? 'OPEN' : 'BUKA'
+                    : localizedLanguage === 'en' ? 'CLOSED' : 'TUTUP'}
+                </span>
+              </div>
+            </div>
+          )}
           <span
             aria-label={translateText('Server aktif', localizedLanguage)}
-            className="dashboard-server-indicator h-[30px] rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold leading-[14px] text-indigo-700"
+            className="dashboard-server-indicator inline-flex h-[30px] items-center justify-center rounded-full border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold leading-none text-indigo-700"
           >
             {translateText('Server Saat Ini:', localizedLanguage)} {activeServerId}
           </span>
