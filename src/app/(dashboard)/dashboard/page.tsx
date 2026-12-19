@@ -493,7 +493,7 @@ export default function DashboardPage() {
                   </div>
                 )}
               </div>
-              <div className={`flex h-[30px] items-center rounded-full border bg-white p-1 shadow-sm ${
+              <div className={`flex h-[30px] items-center rounded-full border bg-white p-1 ${
                 storeIsOpen ? 'border-green-200' : 'border-red-200'
               }`}>
                 <button
@@ -509,7 +509,7 @@ export default function DashboardPage() {
                 >
                   <span
                     aria-hidden="true"
-                    className={`h-2.5 w-2.5 rounded-full shadow-sm ${
+                    className={`h-2.5 w-2.5 rounded-full ${
                       storeIsOpen ? 'bg-green-500' : 'bg-red-500'
                     }`}
                   />
@@ -581,13 +581,13 @@ export default function DashboardPage() {
               )}
               <div
                 aria-label={storeIsOpen ? translateText('Toko buka', localizedLanguage) : translateText('Toko tutup', localizedLanguage)}
-                className={`flex h-[30px] min-w-[88px] cursor-default items-center justify-center gap-1.5 rounded-full border bg-white px-2.5 shadow-sm ${
+                className={`flex h-[30px] min-w-[88px] cursor-default items-center justify-center gap-1.5 rounded-full border bg-white px-2.5 ${
                   storeIsOpen ? 'border-green-200' : 'border-red-200'
                 }`}
               >
                 <span
                   aria-hidden="true"
-                  className={`h-2.5 w-2.5 rounded-full shadow-sm ${
+                  className={`h-2.5 w-2.5 rounded-full ${
                     storeIsOpen ? 'bg-green-500' : 'bg-red-500'
                   }`}
                 />
