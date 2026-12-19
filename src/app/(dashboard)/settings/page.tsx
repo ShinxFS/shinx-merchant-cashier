@@ -43,6 +43,136 @@ const normalizeTone = (value: unknown) =>
 
 const inputClass = "w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
 
+interface StoreTimePickerProps {
+  id: string
+  value: string
+  language: 'id' | 'en'
+  label: string
+  onChange: (value: string) => void
+}
+
+function StoreTimePicker({ id, value, language, label, onChange }: StoreTimePickerProps) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const [hourText, minuteText] = value.split(':')
+  const hour24 = Number(hourText)
+  const minute = Number(minuteText)
+  const isPm = hour24 >= 12
+  const hour12 = hour24 % 12 || 12
+
+  useEffect(() => {
+    if (!open) return
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (event.target instanceof Node && !containerRef.current?.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    return () => document.removeEventListener('pointerdown', closeOnOutsideClick)
+  }, [open])
+
+  const displayValue = (() => {
+    const date = new Date(2000, 0, 1, hour24, minute)
+    return date.toLocaleTimeString(language === 'en' ? 'en-US' : 'id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: language === 'en',
+    })
+  })()
+
+  const setHour24 = (nextHour: number) => {
+    onChange(`${String(nextHour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`)
+  }
+
+  const setHour12 = (nextHour: number) => {
+    const nextHour24 = isPm ? (nextHour % 12) + 12 : nextHour % 12
+    setHour24(nextHour24)
+  }
+
+  return (
+    <div ref={containerRef} className="relative">
+      <label htmlFor={id} className="mb-1 block text-sm font-medium text-gray-700">
+        <LocalizedText text={label} />
+      </label>
+      <button
+        id={id}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(value => !value)}
+        className={`${inputClass} flex cursor-pointer items-center justify-between text-left`}
+      >
+        <span>{displayValue}</span>
+        <span className="text-gray-400">⌄</span>
+      </button>
+      {open && (
+        <div className="absolute left-0 top-[72px] z-50 w-full min-w-[220px] rounded-xl border border-gray-200 bg-white p-3 shadow-lg">
+          {language === 'en' && (
+            <div className="mb-2 grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1">
+              {(['AM', 'PM'] as const).map(period => (
+                <button
+                  key={period}
+                  type="button"
+                  onClick={() => {
+                    const nextHour24 = period === 'PM'
+                      ? (hour24 % 12) + 12
+                      : hour24 % 12
+                    setHour24(nextHour24)
+                  }}
+                  className={`rounded-md px-2 py-1.5 text-xs font-semibold ${
+                    (period === 'PM') === isPm
+                      ? 'bg-white text-indigo-700 shadow-sm'
+                      : 'text-gray-500 hover:text-gray-700'
+                  }`}
+                >
+                  {period}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className={`grid gap-1 ${language === 'en' ? 'grid-cols-4' : 'grid-cols-6'}`}>
+            {(language === 'en'
+              ? Array.from({ length: 12 }, (_, index) => index + 1)
+              : Array.from({ length: 24 }, (_, index) => index)
+            ).map(hour => (
+              <button
+                key={hour}
+                type="button"
+                onClick={() => language === 'en' ? setHour12(hour) : setHour24(hour)}
+                className={`h-9 rounded-lg text-xs font-semibold ${
+                  (language === 'en' ? hour === hour12 : hour === hour24)
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-gray-50 text-gray-700 hover:bg-indigo-50 hover:text-indigo-700'
+                }`}
+              >
+                {language === 'en' ? hour : String(hour).padStart(2, '0')}
+              </button>
+            ))}
+          </div>
+          <div className="my-2 border-t border-gray-100" />
+          <div className="grid grid-cols-4 gap-1">
+            {[0, 15, 30, 45].map(nextMinute => (
+              <button
+                key={nextMinute}
+                type="button"
+                onClick={() => {
+                  onChange(`${String(hour24).padStart(2, '0')}:${String(nextMinute).padStart(2, '0')}`)
+                  setOpen(false)
+                }}
+                className={`h-9 rounded-lg text-xs font-semibold ${
+                  nextMinute === minute
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-gray-50 text-gray-700 hover:bg-indigo-50 hover:text-indigo-700'
+                }`}
+              >
+                {String(nextMinute).padStart(2, '0')}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function SettingsPage() {
   const localizedLanguage = useLanguage().language
 
@@ -709,30 +839,26 @@ export default function SettingsPage() {
               />
             </label>
             <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="store-open-time" className="mb-1 block text-sm font-medium text-gray-700">
-                  <LocalizedText text="Jam buka" />
-                </label>
-                <input
-                  id="store-open-time"
-                  type="time"
-                  value={storeOpenTime}
-                  onChange={e => setStoreOpenTime(e.target.value)}
-                  className={inputClass}
-                />
-              </div>
-              <div>
-                <label htmlFor="store-close-time" className="mb-1 block text-sm font-medium text-gray-700">
-                  <LocalizedText text="Jam tutup" />
-                </label>
-                <input
-                  id="store-close-time"
-                  type="time"
-                  value={storeCloseTime}
-                  onChange={e => setStoreCloseTime(e.target.value)}
-                  className={inputClass}
-                />
-              </div>
+              <StoreTimePicker
+                id="store-open-time"
+                value={storeOpenTime}
+                language={localizedLanguage}
+                label="Jam buka"
+                onChange={value => {
+                  setStoreOpenTime(value)
+                  setStoreScheduleSaved(false)
+                }}
+              />
+              <StoreTimePicker
+                id="store-close-time"
+                value={storeCloseTime}
+                language={localizedLanguage}
+                label="Jam tutup"
+                onChange={value => {
+                  setStoreCloseTime(value)
+                  setStoreScheduleSaved(false)
+                }}
+              />
             </div>
             <button
               type="submit"
